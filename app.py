@@ -1,12 +1,12 @@
 import streamlit as st
 import pandas as pd
-import joblib
-import os
+import numpy as np
+import json
 
 # Streamlit config
 st.set_page_config(page_title="Book Recommendation Engine", layout="wide")
 
-# Custom CSS for "glassmorphism" or at least a modern look
+# Custom CSS
 st.markdown("""
 <style>
     .stApp {
@@ -49,10 +49,23 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# Define loading functions with caching to prevent reloading on every interaction
 @st.cache_resource
-def load_model():
-    return joblib.load('svd_model.pkl')
+def load_model_arrays():
+    import zipfile, os, tempfile
+    # Extract model arrays from zip into a temp directory
+    with zipfile.ZipFile('model_arrays.zip', 'r') as z:
+        tmp = tempfile.mkdtemp()
+        z.extractall(tmp)
+    pu = np.load(os.path.join(tmp, 'pu.npy'))
+    qi = np.load(os.path.join(tmp, 'qi.npy'))
+    bu = np.load(os.path.join(tmp, 'bu.npy'))
+    bi = np.load(os.path.join(tmp, 'bi.npy'))
+    global_mean = float(np.load(os.path.join(tmp, 'global_mean.npy'))[0])
+    with open(os.path.join(tmp, 'user_id_map.json'), 'r') as f:
+        user_id_map = json.load(f)
+    with open(os.path.join(tmp, 'item_id_map.json'), 'r') as f:
+        item_id_map = json.load(f)
+    return pu, qi, bu, bi, global_mean, user_id_map, item_id_map
 
 @st.cache_data
 def load_features():
@@ -60,13 +73,25 @@ def load_features():
 
 @st.cache_data
 def load_ratings():
-    # Read directly from the compressed zip — pandas handles this natively
     return pd.read_csv('Final_Book_Recommendation_Dataset.zip', low_memory=False, compression='zip')
 
+def predict_rating(user_id, isbn, pu, qi, bu, bi, global_mean, user_id_map, item_id_map):
+    """Pure numpy SVD prediction — no scikit-surprise needed."""
+    uid = user_id_map.get(str(user_id))
+    iid = item_id_map.get(str(isbn))
+    est = global_mean
+    if uid is not None:
+        est += bu[uid]
+    if iid is not None:
+        est += bi[iid]
+    if uid is not None and iid is not None:
+        est += np.dot(pu[uid], qi[iid])
+    return float(np.clip(est, 1, 10))
+
 # Load resources
-with st.spinner("Loading Recommendation Model and Dataset (this may take a few seconds on first load)..."):
+with st.spinner("Loading Recommendation Model and Dataset (first load may take ~30 seconds)..."):
     try:
-        svd = load_model()
+        pu, qi, bu, bi, global_mean, user_id_map, item_id_map = load_model_arrays()
         book_features = load_features()
         final_df = load_ratings()
         model_loaded = True
@@ -84,41 +109,35 @@ if model_loaded:
     # Sidebar
     st.sidebar.header("Test with Sample Users")
     st.sidebar.markdown("Click on a power user to quickly test recommendations:")
-    
+
     sample_users = [11676, 98391, 153662, 23902, 277427]
     for su in sample_users:
         if st.sidebar.button(f"User {su}"):
             st.session_state.user_id = su
-            
+
     st.sidebar.markdown("---")
-    
-    # Input binds directly to st.session_state.user_id via key
+
     st.number_input("Or enter any User ID manually:", min_value=1, step=1, key="user_id")
-    
-    # We can fetch the user ID directly from session state now
+
     user_id = st.session_state.user_id
-    
+
     if st.button("Get Recommendations", type="primary") or True:
-        # Since it's fast, we can just always render the recommendations for the current user_id
         st.subheader(f"Top 12 Recommendations for User {user_id}")
-        
+
         with st.spinner("Generating recommendations..."):
-            # Get rated books
             rated_isbns = set(final_df[final_df['User-ID'] == user_id]['ISBN'])
             all_isbns = set(book_features['ISBN'].dropna())
             unrated_isbns = list(all_isbns - rated_isbns)
-            
-            # Predict top N from a subset for speed
+
             sample_isbns = unrated_isbns[:5000]
-            preds = [svd.predict(user_id, isbn) for isbn in sample_isbns]
-            preds.sort(key=lambda x: x.est, reverse=True)
-            
+            preds = [(isbn, predict_rating(user_id, isbn, pu, qi, bu, bi, global_mean, user_id_map, item_id_map))
+                     for isbn in sample_isbns]
+            preds.sort(key=lambda x: x[1], reverse=True)
             top_preds = preds[:12]
-            
-            # Display results in a grid
+
             cols = st.columns(3)
-            for idx, p in enumerate(top_preds):
-                book_match = book_features[book_features['ISBN'] == p.iid]
+            for idx, (isbn, rating) in enumerate(top_preds):
+                book_match = book_features[book_features['ISBN'] == isbn]
                 if not book_match.empty:
                     b = book_match.iloc[0]
                     with cols[idx % 3]:
@@ -127,8 +146,8 @@ if model_loaded:
                             <div class="book-title">{b.get('Book-Title', 'Unknown Title')}</div>
                             <div class="book-author">by {b.get('Book-Author', 'Unknown Author')}</div>
                             <div class="book-author">Publisher: {b.get('Publisher', 'Unknown')}</div>
-                            <div class="book-rating">★ Predicted Rating: {p.est:.2f} / 10.0</div>
+                            <div class="book-rating">★ Predicted Rating: {rating:.2f} / 10.0</div>
                         </div>
                         """, unsafe_allow_html=True)
 else:
-    st.warning("The model and data are not properly initialized. Please ensure the training script was run successfully.")
+    st.warning("The model and data are not properly initialized. Please ensure all model files are present.")

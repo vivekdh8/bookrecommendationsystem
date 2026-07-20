@@ -3,9 +3,10 @@
 # Allow compressed zip datasets needed for cloud deployment
 !Final_Book_Recommendation_Dataset.zip
 !Book_Features.zip
+!model_arrays.zip
 
-# Model Artifacts — allow the smaller retrained model
-# *.pkl
+# Model Artifacts — large pickle excluded
+*.pkl
 
 # Python
 __pycache__/
