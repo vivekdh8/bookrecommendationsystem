@@ -1,7 +1,8 @@
 # Data files — raw large CSVs excluded
 *.csv
-# Allow the compressed zip dataset needed for cloud deployment
+# Allow compressed zip datasets needed for cloud deployment
 !Final_Book_Recommendation_Dataset.zip
+!Book_Features.zip
 
 # Model Artifacts — allow the smaller retrained model
 # *.pkl

@@ -56,7 +56,7 @@ def load_model():
 
 @st.cache_data
 def load_features():
-    return pd.read_csv('Book_Features.csv', low_memory=False)
+    return pd.read_csv('Book_Features.zip', low_memory=False, compression='zip')
 
 @st.cache_data
 def load_ratings():
