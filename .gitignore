@@ -1,0 +1,20 @@
+# Data files
+*.csv
+
+# Model Artifacts
+*.pkl
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+
+# Virtual environments
+venv/
+env/
+ENV/
+.env
+
+# MacOS
+.DS_Store
