@@ -60,7 +60,8 @@ def load_features():
 
 @st.cache_data
 def load_ratings():
-    return pd.read_csv('Final_Book_Recommendation_Dataset.csv', low_memory=False)
+    # Read directly from the compressed zip — pandas handles this natively
+    return pd.read_csv('Final_Book_Recommendation_Dataset.zip', low_memory=False, compression='zip')
 
 # Load resources
 with st.spinner("Loading Recommendation Model and Dataset (this may take a few seconds on first load)..."):

@@ -17,7 +17,7 @@ def main():
     trainset = surprise_data.build_full_trainset()
     
     print("Training SVD Model (Hybrid)...")
-    svd = SVD(n_factors=50, random_state=42)
+    svd = SVD(n_factors=20, random_state=42)
     svd.fit(trainset)
     
     print("Saving model to svd_model.pkl...")
